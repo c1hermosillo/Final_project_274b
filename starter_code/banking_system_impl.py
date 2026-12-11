@@ -1,4 +1,5 @@
 from banking_system import BankingSystem
+import heapq
 
 
 class BankingSystemImpl(BankingSystem):
@@ -6,10 +7,25 @@ class BankingSystemImpl(BankingSystem):
     def __init__(self):
         # TODO: initializing an empty dictionary to store my accounts. 
         self.accounts = {}
+        # Level 3 number of payments
+        self.payment_count = 0
+        # Level 3 payment id -> {"account_id" .., "status":...}
+        self.payments = {}
+        # Level 3 minimum heap of (due time, payment number, payment id, cashback amount)
+        self.pending_cashbacks = []
 
     # TODO: implement interface methods here
-    def create_account(self, timestamp: int, account_id: str) -> bool:
+    #Level 3 refund every cashback that is due
+    def process_cashbacks(self, timestamp:int) -> None:
 
+        while self.pending_cashbacks and self.pending_cashbacks[0][0] <= timestamp:
+            due, number, payment_id, cashback = heapq.heappop(self.pending_cashbacks)
+            record = self.payments[payment_id]
+            self.accounts[record["account_id"]]["balance"] += cashback
+            record["status"] = "CASHBACK_RECEIVED"
+
+    def create_account(self, timestamp: int, account_id: str) -> bool:
+        self.process_cashbacks(timestamp)
         # Check if the account already exists
         if account_id in self.accounts:
             return False
@@ -23,7 +39,7 @@ class BankingSystemImpl(BankingSystem):
         return True
 
     def deposit(self, timestamp: int, account_id: str, amount: int) -> int | None:
-
+        self.process_cashbacks(timestamp)
         # Check if the account exists
         if account_id not in self.accounts:
             return None
@@ -34,7 +50,7 @@ class BankingSystemImpl(BankingSystem):
 
     def transfer(self, timestamp: int, source_account_id: str,
                  target_account_id: str, amount: int) -> int | None:
-
+        self.process_cashbacks(timestamp)
         # Check if both accounts exist
         if source_account_id not in self.accounts or target_account_id not in self.accounts:
             return None
@@ -57,7 +73,7 @@ class BankingSystemImpl(BankingSystem):
 
     # Level 2: Rank accounts by outgoing transactions
     def top_spenders(self, timestamp: int, n: int) -> list[str]:
-
+        self.process_cashbacks(timestamp)
         # Sort by outgoing amount and break ties alphabetically
         ranked_accounts = sorted(
             self.accounts.items(),
@@ -69,3 +85,41 @@ class BankingSystemImpl(BankingSystem):
             f"{account_id}({data['outgoing']})"
             for account_id, data in ranked_accounts[:n]
         ]
+
+    # Level 3
+    def pay(self, timestamp: int, account_id: str, amount: int) -> str | None:
+        self.process_cashbacks(timestamp)
+        # Checks if the account exists and if there is sufficient funds
+        if (account_id not in self.accounts 
+            or amount > self.accounts[account_id]["balance"]):
+            
+            return None
+        #withdraw the amount and add it to outgoing
+        self.accounts[account_id]["balance"] -= amount
+        self.accounts[account_id]["outgoing"] += amount
+
+        # Build the payment id from the running count
+        self.payment_count += 1
+        payment_id = "payment" + str(self.payment_count)
+        self.payments[payment_id] = {"account_id":account_id, "status": "IN_PROGRESS"}
+
+        #Schedule the cashback 2% rounded down, due 24 hrs
+        heapq.heappush(self.pending_cashbacks, (timestamp + 86400000, self.payment_count, payment_id, amount * 2 // 100))
+
+        return payment_id
+
+    #Level 3 look up the status of a payment
+    def get_payment_status(self, timestamp:int, account_id:str, payment:str) -> str | None:
+        self.process_cashbacks(timestamp)
+
+        if account_id not in self.accounts:
+            return None
+        record = self.payments.get(payment)
+        if record is None or record["account_id"] != account_id:
+            return None
+        return record["status"]
+
+
+
+
+    
