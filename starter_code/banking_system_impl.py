@@ -15,6 +15,10 @@ class BankingSystemImpl(BankingSystem):
             return False
         # Create a new account with an initial balance of zero
         self.accounts[account_id] = {"balance":0}
+
+        # Level 2: Initialize outgoing transaction total
+        self.accounts[account_id]["outgoing"] = 0
+
         # Return True if the account was created
         return True
 
@@ -44,5 +48,24 @@ class BankingSystemImpl(BankingSystem):
         self.accounts[source_account_id]["balance"] -= amount 
         # Add the amount to the target account
         self.accounts[target_account_id]["balance"] += amount
+
+        # Level 2: Update outgoing transaction total
+        self.accounts[source_account_id]["outgoing"] += amount
+
         # Return the remaining balance of the source account
         return self.accounts[source_account_id]["balance"]
+
+    # Level 2: Rank accounts by outgoing transactions
+    def top_spenders(self, timestamp: int, n: int) -> list[str]:
+
+        # Sort by outgoing amount and break ties alphabetically
+        ranked_accounts = sorted(
+            self.accounts.items(),
+            key=lambda account: (-account[1]["outgoing"], account[0])
+        )
+
+        # Return the top n accounts
+        return [
+            f"{account_id}({data['outgoing']})"
+            for account_id, data in ranked_accounts[:n]
+        ]
